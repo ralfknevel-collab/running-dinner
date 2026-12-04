@@ -394,6 +394,17 @@
     return laposta.filter((r) => r.dieetwensen_gasten.length > LAPOSTA_MAX);
   }
 
+  // De alinea in de mail over de verzamelplek voor de eerste gang. Die verschilt per kookronde: de koks van
+  // ronde 1 beginnen thuis en krijgen alleen een envelop mee, de koks van ronde 2 en 3 horen het eerste adres
+  // en krijgen een envelop mee, de koks van ronde 4 horen alleen het eerste adres.
+  function vijverTekst(ronde, inst) {
+    const adres = "Hier krijgen jullie het adres waar jullie uitgenodigd zijn voor het koude voorgerecht";
+    const envelop = "een envelop met adressen voor de volgende gang. Deze envelop mag om " + inst.rondes[ronde - 1].envelop + " uur worden geopend.";
+    if (ronde === 1) return "Hier krijgen jullie " + envelop;
+    if (ronde === 4) return adres + ".";
+    return adres + " alsmede " + envelop;
+  }
+
   // Eén regel per e-mailadres: heeft een koppel twee adressen, dan krijgen beide partners de mail.
   function lapostaRijen(koppels, tafels, inst) {
     inst = inst || instellingen();
@@ -403,16 +414,45 @@
       const t = eigen.get(k), ronde = inst.rondes[t.ronde - 1];
       for (const email of [k.email, k.email2].filter(Boolean)) {
         rijen.push({ email, namen: k.namen, ronde: "ronde " + t.ronde, gerecht: ronde.naam, tijd_gasten: ronde.tijd,
-          dieetwensen_gasten: wensenVoorMail(wensenGasten(t)) });
+          dieetwensen_gasten: wensenVoorMail(wensenGasten(t)), aantal_koppels: koppels.length, tekst_vijver: vijverTekst(t.ronde, inst) });
       }
     }
     return rijen;
   }
 
+  // ------------------------------------------------------------ startadressen
+
+  // Op de verzamelplek hoort elk koppel waar de eerste gang is. Eén groep per kookronde, de koppels op alfabet.
+  // zelf: het koppel kookt de eerste gang en begint dus thuis. envelop: hoe laat de envelop open mag die de
+  // koks van deze ronde meekrijgen; leeg bij ronde 4, want daarna is er geen volgende gang.
+  function startlijst(koppels, tafels, inst) {
+    inst = inst || instellingen();
+    const kookt = new Map(tafels.map((t) => [t.gastheer, t.ronde]));
+    const eerste = new Map();
+    for (const t of tafels) if (t.ronde === 1) for (const k of [t.gastheer].concat(t.gasten)) eerste.set(k, t.gastheer);
+    return [1, 2, 3, 4].map((ronde) => ({ ronde, naam: inst.rondes[ronde - 1].naam, envelop: inst.rondes[ronde - 1].envelop,
+      koppels: koppels.filter((k) => kookt.get(k) === ronde).sort((a, b) => a.namen.localeCompare(b.namen, "nl")).map((k) => {
+        const gastheer = eerste.get(k);
+        return { id: k.id, namen: k.namen, zelf: gastheer === k, bij: gastheer === k ? "" : gastheer.namen, adres: gastheer.adres };
+      }) }));
+  }
+
+  // Excel-bladen met de startadressen, één per kookgroep: [[titel, rijen, breedtes]]. Wie op de verzamelplek
+  // een kookgroep te woord staat, drukt het blad van die groep af.
+  function startBladen(lijst) {
+    return lijst.map((g) => {
+      const kop = "Koks van " + g.naam + ": " + (g.ronde === 1 ? "beginnen thuis" : "horen hier het adres van de eerste gang") +
+        (g.envelop ? " en krijgen een envelop mee (openen om " + g.envelop + " uur)." : ". Geen envelop.");
+      const rijen = [[kop], [], ["Koppel", "Eerste gang bij", "Adres"]];
+      for (const r of g.koppels) rijen.push([r.namen + " (" + r.id + ")", r.zelf ? "thuis (kookt zelf)" : r.bij, r.adres]);
+      return ["Koks " + KORT[g.ronde - 1], rijen, [46, 46, 40]];
+    });
+  }
+
   // ------------------------------------------------------------ loopbriefjes
 
-  // start: één briefje per koppel dat in ronde 1 te gast is. enveloppen: per tafel van ronde 1, 2 en 3
-  // de vier briefjes met het adres voor de volgende ronde.
+  // enveloppen: per tafel van ronde 1, 2 en 3 de vier briefjes met het adres voor de volgende ronde.
+  // Het adres van de eerste gang staat niet op een briefje: dat horen de koppels op de verzamelplek (startlijst).
   function loopbriefjes(koppels, tafels, inst) {
     inst = inst || instellingen();
     const tafelVan = (k, ronde) => tafels.find((t) => t.ronde === ronde && (t.gastheer === k || t.gasten.includes(k)));
@@ -420,8 +460,6 @@
       const t = tafelVan(k, ronde), r = inst.rondes[ronde - 1];
       return { namen: k.namen, gang: r.naam, tijd: r.tijd, kok: t.gastheer === k, bij: t.gastheer.namen, adres: t.gastheer.adres };
     }
-    const start = tafels.filter((t) => t.ronde === 1).reduce((lijst, t) => lijst.concat(t.gasten), []).map((k) => briefje(k, 1))
-      .sort((a, b) => a.namen.localeCompare(b.namen, "nl"));
     const enveloppen = [], teller = {};
     for (const t of tafels) {
       teller[t.ronde] = (teller[t.ronde] || 0) + 1;
@@ -429,7 +467,7 @@
       enveloppen.push({ ronde: t.ronde, tafel: teller[t.ronde], gastheer: t.gastheer.namen, adres: t.gastheer.adres,
         openen: inst.rondes[t.ronde - 1].envelop, briefjes: [t.gastheer].concat(t.gasten).map((k) => briefje(k, t.ronde + 1)) });
     }
-    return { start, enveloppen };
+    return { enveloppen };
   }
 
   // De onderdelen van een Word-bestand (.docx) met de loopbriefjes: {pad: inhoud}. Inpakken als zip doet de pagina.
@@ -455,10 +493,9 @@
       return kop + alinea(run("Voor " + b.gang + " worden jullie om " + b.tijd + " uur verwacht bij:"), { houdBij: true }) +
         alinea(run(b.bij, { vet: true }), { houdBij: true, na: 0 }) + alinea(run(b.adres, { vet: true }), { kniplijn: true, na: 0 });
     }
-    let body = alinea(run("Startbriefjes: één per koppel dat in de eerste ronde te gast is. Knip langs de stippellijnen.", { grijs: true, pt: 9 }), { na: 0 });
-    body += lb.start.map(briefje).join("");
+    let body = "";
     for (const e of lb.enveloppen) {
-      body += alinea(run(e.gastheer, { vet: true, pt: 16 }), { nieuwePagina: true, midden: true, na: 60 });
+      body += alinea(run(e.gastheer, { vet: true, pt: 16 }), { nieuwePagina: body !== "", midden: true, na: 60 });
       body += alinea(run("Openen om " + e.openen + " uur", { pt: 14 }), { midden: true, na: 60 });
       body += alinea(run("Envelop voor ronde " + e.ronde + ", tafel " + e.tafel + ", " + e.adres, { grijs: true, pt: 9 }), { midden: true, kniplijn: true, na: 0 });
       body += e.briefjes.map(briefje).join("");
@@ -536,6 +573,7 @@
         for (const w of wensen) if (!tekst.includes(w)) f.push(naam(t.gastheer) + ": wens '" + w + "' van een gast ontbreekt");
         if (wensen.length && genoemd !== wensen.length) f.push(naam(t.gastheer) + ": " + wensen.length + " gasten hebben een wens, maar de mail noemt er " + genoemd);
         if (rij.ronde !== "ronde " + t.ronde || rij.gerecht !== ronde.naam || rij.tijd_gasten !== ronde.tijd) f.push(naam(t.gastheer) + ": ronde, gerecht of tijd in het Laposta-bestand klopt niet");
+        if (rij.aantal_koppels !== n || rij.tekst_vijver !== vijverTekst(t.ronde, inst)) f.push(naam(t.gastheer) + ": aantal koppels of de alinea over de verzamelplek in het Laposta-bestand klopt niet");
       }
     }
     uit.push(["5. Het gastkoppel krijgt per gast de allergieën en dieetwensen van de eigen gasten", f]);
@@ -631,8 +669,13 @@
       }
       perKoppel.push(rij);
     }
+    const start = [["Kookt", "Koppel", "Eerste gang bij", "Adres", "Envelop mee"]];
+    for (const g of startlijst(koppels, tafels, inst)) for (const r of g.koppels) {
+      start.push([g.ronde + " (" + KORT[g.ronde - 1] + ")", r.namen + " (" + r.id + ")", r.zelf ? "THUIS (kookt zelf)" : r.bij, r.adres,
+        g.envelop ? "ja, openen om " + g.envelop + " uur" : "nee"]);
+    }
     const historie = [["id", "namen", "ronde_vorig_jaar"]].concat(koppels.map((k) => [k.id, k.namen, info.get(k).ronde]));
-    return { perRonde, perKoppel, historie, groepen };
+    return { perRonde, perKoppel, start, historie, groepen };
   }
 
   function naarCsv(rijen) {
@@ -640,7 +683,7 @@
   }
 
   const RD = { STANDAARD, KORT, GEEN, instellingen, leesCsv, leesKoppels, maakIndeling, kookInfo, siloInfo, wensenGasten, lapostaRijen,
-    teLangVoorLaposta, loopbriefjes, loopbriefjesDocx, controleer, toelichting, rapportTekst, tabellen, naarCsv, verschuivingen };
+    teLangVoorLaposta, startlijst, startBladen, loopbriefjes, loopbriefjesDocx, controleer, toelichting, rapportTekst, tabellen, naarCsv, verschuivingen };
   if (typeof module !== "undefined" && module.exports) module.exports = RD;
   else root.RD = RD;
 })(typeof window !== "undefined" ? window : globalThis);

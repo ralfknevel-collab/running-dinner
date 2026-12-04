@@ -113,6 +113,7 @@
       <div class="tabs" role="tablist">
         <button role="tab" data-tab="perRonde" aria-selected="true">Per ronde</button>
         <button role="tab" data-tab="perKoppel" aria-selected="false">Per koppel</button>
+        <button role="tab" data-tab="start" aria-selected="false">Startadressen</button>
         <button role="tab" data-tab="controle" aria-selected="false">Controle</button>
       </div>
       <div class="legenda" id="legenda">Kleur per kookgroep:
@@ -127,6 +128,7 @@
     <div class="knoppen">
       <button id="dl-indeling">Indeling (Excel)</button>
       <button id="dl-laposta-xlsx">Laposta-importbestand (Excel)</button>
+      <button id="dl-start">Startadressen (Excel)</button>
       <button id="dl-loop">Loopbriefjes (Word)</button>
       <button class="licht" id="dl-laposta">Laposta-importbestand (CSV)</button>
       <button class="licht" id="dl-rapport">Controlerapport</button>
@@ -134,20 +136,21 @@
     </div>
     <p class="klein">Bewaar na afloop alleen "Rondes voor volgend jaar": daar staan geen allergieën in. Verwijder de andere bestanden en de lijst in Laposta.</p>
     <details>
-      <summary>Wat staat er in de loopbriefjes?</summary>
-      <p>Eén Word-bestand om af te drukken en te knippen. Vooraan staan de startbriefjes: voor elk koppel dat in de eerste ronde te gast is het eerste adres. Daarna volgt per tafel een bladzijde voor de envelop die na die gang open mag, met voor elk van de vier koppels het adres van de volgende gang. Bovenaan elke bladzijde staat bij welk gastkoppel de envelop hoort en hoe laat hij open mag. Het bestand is gewoon te bewerken in Word.</p>
+      <summary>Wat staat er in de startadressen en de loopbriefjes?</summary>
+      <p><strong>Startadressen (Excel).</strong> Voor de plek waar iedereen zich aan het begin van de avond verzamelt. Het bestand heeft één tabblad per kookgroep, met de koppels op alfabet en voor elk koppel het adres van de eerste gang. Bovenaan elk tabblad staat of deze koks een envelop meekrijgen en hoe laat die open mag. Wie een kookgroep te woord staat, drukt het tabblad van die groep af.</p>
+      <p><strong>Loopbriefjes (Word).</strong> Eén Word-bestand om af te drukken en te knippen. Elke tafel van ronde 1, 2 en 3 heeft een eigen bladzijde voor de envelop die na die gang open mag, met voor elk van de vier koppels het adres van de volgende gang. Bovenaan elke bladzijde staat bij welk gastkoppel de envelop hoort en hoe laat hij open mag. Het bestand is gewoon te bewerken in Word.</p>
     </details>
     <details>
       <summary>Zo verstuur je de bevestigingsmail met Laposta</summary>
       <p>De handleiding (link bovenaan) beschrijft dit stap voor stap, met een voorbeeldtekst voor de mail. In het kort:</p>
       <ol>
         <li>Maak in Laposta onder Relaties een lijst aan, bijvoorbeeld "Running Dinner". Gebruik elk jaar dezelfde lijst.</li>
-        <li>Ga naar Relaties, Kenmerken lijst, Velden en maak met "Nieuw veld" vijf tekstvelden aan: <code>namen</code>, <code>ronde</code>, <code>gerecht</code>, <code>tijd_gasten</code> en <code>dieetwensen_gasten</code>.</li>
+        <li>Ga naar Relaties, Kenmerken lijst, Velden en maak met "Nieuw veld" zeven tekstvelden aan: <code>namen</code>, <code>ronde</code>, <code>gerecht</code>, <code>tijd_gasten</code>, <code>dieetwensen_gasten</code>, <code>aantal_koppels</code> en <code>tekst_vijver</code>.</li>
         <li>Ga naar Relaties, de lijst, Toevoegen, Bestand importeren. Kies het Laposta-importbestand (Excel) en koppel elke kolom aan het veld met dezelfde naam.</li>
         <li>Zet in de mailtekst de velden op hun plek met de knop Relatievariabelen, bijvoorbeeld <code>{{namen}}</code> en <code>{{dieetwensen_gasten}}</code>.</li>
         <li>Stuur eerst een testmail. Alleen een adres dat in de lijst staat en als testadres is aangevinkt laat ingevulde velden zien.</li>
       </ol>
-      <p class="klein">In het bestand staat één regel per e-mailadres. Een koppel met twee adressen staat er dus twee keer in, met dezelfde gegevens. In <code>dieetwensen_gasten</code> staat voor elke gast met een wens één bolletje, zonder namen.</p>
+      <p class="klein">In het bestand staat één regel per e-mailadres. Een koppel met twee adressen staat er dus twee keer in, met dezelfde gegevens. In <code>dieetwensen_gasten</code> staat voor elke gast met een wens één bolletje, zonder namen. In <code>tekst_vijver</code> staat de alinea over de start van de avond, die per kookronde verschilt: of het koppel op de verzamelplek het adres van de eerste gang hoort, en of het een envelop meekrijgt en hoe laat die open mag.</p>
     </details>
   </section>
 </main>
@@ -268,7 +271,7 @@
     const body = el("tbody");
     rijen.slice(1).forEach((rij, i) => {
       const tr = el("tr");
-      if (tab === "perRonde" && i > 0 && rij[0] !== rijen[i][0]) tr.className = "nieuw-ronde";
+      if ((tab === "perRonde" || tab === "start") && i > 0 && rij[0] !== rijen[i][0]) tr.className = "nieuw-ronde";
       rij.forEach((c, kolom) => {
         const td = el("td", String(c));
         if (tab === "perRonde" && kolom >= 4 && kolom <= 7) td.className = "g" + stand.tabellen.groepen[i + 1][kolom - 4];
@@ -376,7 +379,8 @@
     excel("indeling.xlsx", bladen);
   });
   $("dl-laposta").addEventListener("click", () => opslaan("laposta_import.csv", RD.naarCsv(lapostaTabel()), "text/csv;charset=utf-8"));
-  $("dl-laposta-xlsx").addEventListener("click", () => excel("laposta_import.xlsx", [["Laposta", lapostaTabel(), [32, 34, 10, 38, 12, 90]]]));
+  $("dl-laposta-xlsx").addEventListener("click", () => excel("laposta_import.xlsx", [["Laposta", lapostaTabel(), [32, 34, 10, 38, 12, 90, 14, 90]]]));
+  $("dl-start").addEventListener("click", () => excel("startadressen.xlsx", RD.startBladen(RD.startlijst(stand.koppels, stand.tafels, stand.inst))));
   $("dl-loop").addEventListener("click", () => {
     const delen = RD.loopbriefjesDocx(RD.loopbriefjes(stand.koppels, stand.tafels, stand.inst));
     const zip = XLSX.CFB.utils.cfb_new(), tekens = new TextEncoder();

@@ -33,8 +33,9 @@ Een handleiding met schermafbeeldingen staat in `handleiding/handleiding.pdf` (b
 ## Bestanden die de pagina maakt
 
 - `indeling.xlsx`: per ronde, per koppel, de controle en eventueel de reservekoppels.
-- `laposta_import.xlsx` en `.csv`: een regel per e-mailadres met `email`, `namen`, `ronde`, `gerecht`, `tijd_gasten`, `dieetwensen_gasten`.
-- `loopbriefjes.docx`: startbriefjes voor de gasten van ronde 1 en per tafel van ronde 1 t/m 3 een bladzijde met de adressen voor de volgende gang.
+- `laposta_import.xlsx` en `.csv`: een regel per e-mailadres met `email`, `namen`, `ronde`, `gerecht`, `tijd_gasten`, `dieetwensen_gasten`, `aantal_koppels` en `tekst_vijver`. Dat laatste veld is de alinea over de start van de avond, die per kookronde verschilt.
+- `startadressen.xlsx`: per kookgroep een tabblad met voor elk koppel het adres van de eerste gang, voor op de plek waar iedereen zich verzamelt. Bovenaan staat of deze koks een envelop meekrijgen.
+- `loopbriefjes.docx`: per tafel van ronde 1 t/m 3 een bladzijde met de adressen voor de volgende gang.
 - `controlerapport.txt`: uitslag per voorwaarde.
 - `rondes_voor_volgend_jaar.csv`: wie welke ronde verzorgde, zonder allergieën. Alleen dit bestand bewaar je na afloop.
 

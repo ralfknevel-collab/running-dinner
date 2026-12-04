@@ -135,10 +135,23 @@ const lang = nette(48); for (let i = 1; i <= 48; i++) { lang[i][5] = "allergisch
 x = indeling(lang);
 check(RD.teLangVoorLaposta(x.laposta).length === 48, "te lange dieetwensen worden gemeld");
 
-// 10. Loopbriefjes: start voor de gasten van ronde 1, daarna per tafel van ronde 1 t/m 3 het adres van de volgende ronde.
+// De mail: het aantal koppels en de alinea over de verzamelplek, die per kookronde verschilt.
+// Ronde 1 krijgt alleen een envelop, ronde 2 en 3 het eerste adres en een envelop, ronde 4 alleen het eerste adres.
+x = indeling(nette(48));
+for (const l of x.laposta) {
+  const ronde = +l.ronde.slice(-1), tekst = l.tekst_vijver;
+  check(l.aantal_koppels === 48, "aantal koppels in het Laposta-bestand");
+  check(tekst.length <= 255 && tekst.includes("envelop") === (ronde < 4) && tekst.includes("het adres waar") === (ronde > 1), "alinea over de verzamelplek, ronde " + ronde + ": " + tekst);
+  check(ronde === 4 || tekst.includes("om " + x.inst.rondes[ronde - 1].envelop + " uur"), "tijd van de envelop in de alinea, ronde " + ronde);
+}
+x.laposta[0].tekst_vijver = x.laposta.find((l) => l.ronde !== x.laposta[0].ronde).tekst_vijver;
+check(RD.controleer(x.koppels, x.tafels, x.laposta, x.inst)[4][1].length === 1, "controle vangt een verkeerde alinea over de verzamelplek");
+
+// 10. Loopbriefjes: per tafel van ronde 1 t/m 3 het adres van de volgende ronde. Startbriefjes zijn er niet:
+// het eerste adres horen de koppels op de verzamelplek (zie 11).
 x = indeling(maakRijen(48, 9), 1, { rondes: [{}, { naam: "het Tweede", tijd: "19.45" }, {}, {}] });
 const lb = RD.loopbriefjes(x.koppels, x.tafels, x.inst);
-check(lb.start.length === 36 && lb.enveloppen.length === 36 && lb.enveloppen.every((e) => e.briefjes.length === 4), "aantallen loopbriefjes");
+check(lb.start === undefined && lb.enveloppen.length === 36 && lb.enveloppen.every((e) => e.briefjes.length === 4), "aantallen loopbriefjes");
 for (const e of lb.enveloppen) {
   const tafel = x.tafels.filter((t) => t.ronde === e.ronde)[e.tafel - 1];
   check(e.gastheer === tafel.gastheer.namen && e.openen === x.inst.rondes[e.ronde - 1].envelop, "kop van de envelop");
@@ -151,8 +164,10 @@ for (const e of lb.enveloppen) {
 const eerste = lb.enveloppen.find((e) => e.ronde === 1).briefjes[0];
 check(eerste.gang === "het Tweede" && eerste.tijd === "19.45", "eigen namen en tijden");
 const docx = RD.loopbriefjesDocx(lb);
-check(Object.keys(docx).length === 5 && docx["word/document.xml"].split("Beste Koppel").length - 1 === 36 + 36 * 4, "Word-onderdelen");
-const metTekens = RD.loopbriefjesDocx({ start: [{ namen: "A & B <C>", gang: "g", tijd: "1", kok: false, bij: "D", adres: "E" }], enveloppen: [] });
+check(Object.keys(docx).length === 5 && docx["word/document.xml"].split("Beste Koppel").length - 1 === 36 * 4, "Word-onderdelen");
+check(docx["word/document.xml"].split("<w:pageBreakBefore/>").length - 1 === 35, "elke envelop op een eigen bladzijde, zonder lege bladzijde vooraan");
+const metTekens = RD.loopbriefjesDocx({ enveloppen: [{ ronde: 1, tafel: 1, gastheer: "G", adres: "H", openen: "1",
+  briefjes: [{ namen: "A & B <C>", gang: "g", tijd: "1", kok: false, bij: "D", adres: "E" }] }] });
 check(metTekens["word/document.xml"].includes("A &amp; B &lt;C&gt;"), "bijzondere tekens in het Word-bestand");
 // Het zip-bestand dat de pagina maakt moet weer uit te pakken zijn.
 const zip = XLSX.CFB.utils.cfb_new();
@@ -162,6 +177,29 @@ const terug = XLSX.CFB.read(bytes, { type: "buffer" });
 const uitgepakt = XLSX.CFB.find(terug, "/word/document.xml");
 check(uitgepakt && Buffer.from(uitgepakt.content).toString("utf8") === docx["word/document.xml"], "docx als zip: " + terug.FullPaths.join(","));
 if (process.argv[2]) fs.writeFileSync(process.argv[2], bytes); // node src/test.js proef.docx
+
+// 11. Startadressen: op de verzamelplek hoort elk koppel waar de eerste gang is. Eén lijst per kookgroep, op alfabet.
+// De koks van ronde 1 beginnen thuis; de koks van ronde 1 t/m 3 krijgen een envelop mee, die van ronde 4 niet.
+for (const mix of [true, false]) {
+  x = indeling(maakRijen(48, 9), 2, { mix });
+  const sl = RD.startlijst(x.koppels, x.tafels, x.inst);
+  check(sl.length === 4 && sl.every((g, i) => g.ronde === i + 1 && g.koppels.length === 12), "startlijst: vier kookgroepen van 12");
+  for (const g of sl) {
+    const namen = g.koppels.map((rij) => rij.namen);
+    check(namen.join("|") === namen.slice().sort((p, q) => p.localeCompare(q, "nl")).join("|"), "startlijst op alfabet, ronde " + g.ronde);
+    check(g.envelop === (g.ronde < 4 ? x.inst.rondes[g.ronde - 1].envelop : ""), "envelop van kookgroep " + g.ronde);
+    for (const rij of g.koppels) {
+      const k = x.koppels.find((kk) => kk.id === rij.id);
+      const t1 = x.tafels.find((t) => t.ronde === 1 && (t.gastheer === k || t.gasten.includes(k)));
+      check(kookt(x, k.id) === g.ronde, "startlijst: " + k.id + " staat bij de verkeerde kookgroep");
+      check(rij.zelf === (g.ronde === 1) && rij.adres === t1.gastheer.adres && rij.bij === (rij.zelf ? "" : t1.gastheer.namen), "startadres van " + k.id);
+    }
+  }
+  const start = RD.tabellen(x.koppels, x.tafels, x.inst).start;
+  check(start.length === 49 && start.every((rij) => rij.length === 5) && start.filter((rij) => rij[4] === "nee").length === 12, "tabel met startadressen");
+  const bladen = RD.startBladen(sl);
+  check(bladen.length === 4 && bladen.every((b) => b[1].length === 15 && b[0].length <= 31 && !/[\\\/?*\[\]:]/.test(b[0])), "Excel-bladen met startadressen");
+}
 
 console.log(fouten ? fouten + " test(s) mislukt" : "Alle tests geslaagd");
 process.exit(fouten ? 1 : 0);
